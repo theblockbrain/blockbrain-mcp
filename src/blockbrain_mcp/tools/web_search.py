@@ -53,10 +53,12 @@ async def web_search(query: str, max_results: int = 5) -> SearchResponse:
     user = get_user_context()
     log.info("web_search.request", user_id=user.user_id, query=query, max_results=max_results)
 
+    limit = max(1, min(max_results, 20))
+
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.get(
             BRAVE_ENDPOINT,
-            params={"q": query, "count": max(1, min(max_results, 20))},
+            params={"q": query, "count": limit},
             headers={
                 "Accept": "application/json",
                 "X-Subscription-Token": settings.brave_api_key,
@@ -72,6 +74,6 @@ async def web_search(query: str, max_results: int = 5) -> SearchResponse:
             url=hit.get("url", ""),
             snippet=hit.get("description", ""),
         )
-        for hit in hits[:max_results]
+        for hit in hits[:limit]
     ]
     return SearchResponse(query=query, results=results)

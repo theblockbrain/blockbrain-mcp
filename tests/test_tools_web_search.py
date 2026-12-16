@@ -53,3 +53,28 @@ async def test_web_search_raises_without_api_key(mock_user_context, monkeypatch)
     finally:
         monkeypatch.setenv("BRAVE_API_KEY", "test-brave-key")
         config.get_settings.cache_clear()
+
+
+def _brave_honoring_count(request: httpx.Request) -> httpx.Response:
+    count = int(request.url.params["count"])
+    hits = [
+        {"title": f"t{i}", "url": f"https://example.com/{i}", "description": ""}
+        for i in range(count)
+    ]
+    return httpx.Response(200, json={"web": {"results": hits}})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("max_results", "expected"),
+    [(0, 1), (-5, 1), (1, 1), (20, 20), (25, 20), (50, 20)],
+)
+async def test_web_search_clamps_max_results_for_request_and_slice(
+    mock_user_context, max_results: int, expected: int
+) -> None:
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(BRAVE_ENDPOINT).mock(side_effect=_brave_honoring_count)
+        result = await web_search(query="x", max_results=max_results)
+
+    assert route.calls.last.request.url.params["count"] == str(expected)
+    assert len(result.results) == expected
